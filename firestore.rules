@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserSession(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             isValidId(data.userId) &&
+             data.deviceName is string &&
+             data.deviceName.size() >= 1 &&
+             data.deviceName.size() <= 120 &&
+             data.cloudflareVerified is bool &&
+             data.edgeMode in ['CLOUDFLARE_WORKER', 'LOCAL_FALLBACK'] &&
+             (!('edgeSessionHint' in data) || (data.edgeSessionHint is string && data.edgeSessionHint.size() <= 256)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidShare(data, shareId) {
+      return data.shareId is string &&
+             data.shareId == shareId &&
+             isValidId(data.shareId) &&
+             data.ownerId is string &&
+             isValidId(data.ownerId) &&
+             data.deviceName is string &&
+             data.deviceName.size() >= 1 &&
+             data.deviceName.size() <= 120 &&
+             data.payloadType in ['TEXT', 'LINK', 'FILE'] &&
+             data.fileName is string &&
+             data.fileName.size() <= 255 &&
+             data.mimeType is string &&
+             data.mimeType.size() >= 1 &&
+             data.mimeType.size() <= 128 &&
+             data.totalBytes is int &&
+             data.totalBytes >= 0 &&
+             data.totalBytes <= 2147483648 &&
+             data.chunkSize is int &&
+             data.chunkSize >= 0 &&
+             data.chunkSize <= 1048576 &&
+             data.totalChunks is int &&
+             data.totalChunks >= 0 &&
+             data.totalChunks <= 10000 &&
+             data.uploadedChunks is int &&
+             data.uploadedChunks >= 0 &&
+             data.uploadedChunks <= data.totalChunks &&
+             data.status in ['UPLOADING', 'READY', 'EXPIRED', 'CANCELLED'] &&
+             data.shareUrl is string &&
+             data.shareUrl.size() >= 8 &&
+             data.shareUrl.size() <= 512 &&
+             data.expiresAt is timestamp &&
+             (!('textPayload' in data) || (data.textPayload is string && data.textPayload.size() <= 32768)) &&
+             (!('storageMode' in data) || data.storageMode in ['LOCAL_BLOB', 'CLOUDFLARE_R2']) &&
+             (!('edgeTokenHint' in data) || (data.edgeTokenHint is string && data.edgeTokenHint.size() <= 128)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'deviceName', 'cloudflareVerified', 'edgeMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'deviceName', 'cloudflareVerified', 'edgeMode', 'edgeSessionHint', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserSession(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidUserSession(incoming(), userId) &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'deviceName', 'cloudflareVerified', 'edgeMode', 'edgeSessionHint', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /shares/{shareId} {
+      // List queries must be strictly scoped to the authenticated owner
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      // Single-document lookup allows the owner or any signed-in receiver holding the shareId when READY
+      allow get: if isSignedIn() &&
+                    isValidId(shareId) &&
+                    (existing().ownerId == request.auth.uid || existing().status == 'READY');
+
+      allow create: if isSignedIn() &&
+                       isValidId(shareId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'shareId', 'ownerId', 'deviceName', 'payloadType', 'fileName',
+                         'mimeType', 'totalBytes', 'chunkSize', 'totalChunks',
+                         'uploadedChunks', 'status', 'shareUrl', 'expiresAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'shareId', 'ownerId', 'deviceName', 'payloadType', 'fileName',
+                         'mimeType', 'totalBytes', 'chunkSize', 'totalChunks',
+                         'uploadedChunks', 'status', 'shareUrl', 'expiresAt',
+                         'textPayload', 'storageMode', 'edgeTokenHint',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().status in ['UPLOADING', 'READY'] &&
+                       incoming().expiresAt > request.time &&
+                       incoming().expiresAt <= request.time + duration.value(168, 'h') &&
+                       isValidShare(incoming(), shareId);
+
+      allow update: if isSignedIn() &&
+                       isValidShare(incoming(), shareId) &&
+                       isValidId(shareId) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().shareId == existing().shareId &&
+                       incoming().payloadType == existing().payloadType &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status != 'EXPIRED' &&
+                       existing().status != 'CANCELLED' && (
+                         // Action 1: Chunked upload progress and completion
+                         (existing().status == 'UPLOADING' &&
+                          incoming().status in ['UPLOADING', 'READY'] &&
+                          incoming().uploadedChunks >= existing().uploadedChunks &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'uploadedChunks', 'status', 'storageMode', 'edgeTokenHint', 'updatedAt'
+                          ])) ||
+                         // Action 2: Mark share expired or cancelled
+                         (incoming().status in ['EXPIRED', 'CANCELLED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(shareId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

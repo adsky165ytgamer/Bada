@@ -21,10 +21,9 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Bada"
+rootProject.name = "HyperShare"
 
 include(":app")
-include(":radio-helper")
 include(":service-android")
 include(":discovery-android")
 include(":core-protocol")

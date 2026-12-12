@@ -17,5 +17,5 @@ internal object UserFacingFeatures {
      * Settings entry point stays hidden; the activities and services
      * remain in the manifest for the in-progress work.
      */
-    const val NAME_CARD_ENABLED: Boolean = false
+    const val NAME_CARD_ENABLED: Boolean = true
 }

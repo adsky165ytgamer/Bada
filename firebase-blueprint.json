@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Authenticated user device identity and Cloudflare edge session verification metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this session record."
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Cached device display name extracted once per session."
+        },
+        "cloudflareVerified": {
+          "type": "boolean",
+          "description": "Whether Cloudflare edge verification succeeded."
+        },
+        "edgeMode": {
+          "type": "string",
+          "enum": ["CLOUDFLARE_WORKER", "LOCAL_FALLBACK"],
+          "description": "Edge verification mode active for the current session."
+        },
+        "edgeSessionHint": {
+          "type": "string",
+          "description": "Short non-secret verification digest or issuer label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "deviceName",
+        "cloudflareVerified",
+        "edgeMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShareRecord": {
+      "title": "ShareRecord",
+      "description": "HyperShare transfer metadata for Text, Link, and chunked File payloads.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "description": "Unique URL-safe share identifier matching the document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender."
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Source device name cached on the sender session."
+        },
+        "payloadType": {
+          "type": "string",
+          "enum": ["TEXT", "LINK", "FILE"],
+          "description": "Type of shared payload."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Display file name or payload title."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the payload."
+        },
+        "totalBytes": {
+          "type": "integer",
+          "description": "Total payload size in bytes."
+        },
+        "chunkSize": {
+          "type": "integer",
+          "description": "Chunk size in bytes for FILE transfers (0 for TEXT/LINK)."
+        },
+        "totalChunks": {
+          "type": "integer",
+          "description": "Total number of binary chunks."
+        },
+        "uploadedChunks": {
+          "type": "integer",
+          "description": "Number of uploaded binary chunks."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["UPLOADING", "READY", "EXPIRED", "CANCELLED"],
+          "description": "Transfer lifecycle state."
+        },
+        "shareUrl": {
+          "type": "string",
+          "description": "Shareable HyperShare URL."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated future expiration timestamp."
+        },
+        "textPayload": {
+          "type": "string",
+          "description": "Optional UTF-8 text or URL content (<= 32768 chars) for TEXT/LINK shares."
+        },
+        "storageMode": {
+          "type": "string",
+          "enum": ["LOCAL_BLOB", "CLOUDFLARE_R2"],
+          "description": "Object storage backend holding binary chunks."
+        },
+        "edgeTokenHint": {
+          "type": "string",
+          "description": "Optional non-secret Cloudflare edge verification identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when updated."
+        }
+      },
+      "required": [
+        "shareId",
+        "ownerId",
+        "deviceName",
+        "payloadType",
+        "fileName",
+        "mimeType",
+        "totalBytes",
+        "chunkSize",
+        "totalChunks",
+        "uploadedChunks",
+        "status",
+        "shareUrl",
+        "expiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Authenticated sender device identity and Cloudflare verification cache."
+    },
+    "/shares/{shareId}": {
+      "schema": { "$ref": "#/entities/ShareRecord" },
+      "description": "Share metadata records for text, links, and chunked binary file transfers."
+    }
+  }
+}

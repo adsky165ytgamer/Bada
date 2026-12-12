@@ -8,6 +8,8 @@ import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.google.services)
 }
 
 data class ReleaseSigningInputs(
@@ -81,45 +83,28 @@ android {
         versionName = "20261123.01"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "DISTRIBUTION", "\"github\"")
+        buildConfigField("boolean", "AUTO_UPDATE_CHECK_DEFAULT", "true")
+        buildConfigField("boolean", "IN_APP_UPDATE_INSTALL_ENABLED", "true")
+        buildConfigField("String", "CLOUDFLARE_EDGE_URL", "\"\"")
+        buildConfigField("String", "HYPERSHARE_WEB_BASE_URL", "\"https://hypershare.app/s\"")
     }
 
-    // Distribution channel split (#331 / #332). `github` is the build published
-    // to GitHub Releases (today's behavior, and the flavor CI and release.yml
-    // build); `fdroid` is the build F-Droid compiles from source. Neither
-    // flavor adds an applicationIdSuffix: both are `dev.bluehouse.bada`, with
-    // the debug build type's `.debug` suffix on top. Flavor-specific code and
-    // resources go in `src/github/` and `src/fdroid/` (kotlin/, res/,
-    // AndroidManifest.xml); flavor-specific JVM tests go in `src/testGithub/`
-    // and `src/testFdroid/`.
-    //
-    // The BuildConfig flags below are the seams the per-flavor behavior hangs
-    // off. Read the flag; never compare DISTRIBUTION strings at call sites.
-    //  - DISTRIBUTION: "github" / "fdroid", for diagnostics (bug reports, About).
-    //  - AUTO_UPDATE_CHECK_DEFAULT: default of the background GitHub update
-    //    check toggle when the user has not chosen explicitly (#335).
-    //  - IN_APP_UPDATE_INSTALL_ENABLED: whether the app may download and
-    //    install an update APK itself (#335).
-    // fdroid turns both off (#335): the GitHub check is opt-in, and F-Droid
-    // delivers updates, so the in-app download/install code, permission, and
-    // components live only in src/github/.
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("github") {
-            dimension = "distribution"
-            isDefault = true
-            buildConfigField("String", "DISTRIBUTION", "\"github\"")
-            buildConfigField("boolean", "AUTO_UPDATE_CHECK_DEFAULT", "true")
-            buildConfigField("boolean", "IN_APP_UPDATE_INSTALL_ENABLED", "true")
-        }
-        create("fdroid") {
-            dimension = "distribution"
-            buildConfigField("String", "DISTRIBUTION", "\"fdroid\"")
-            buildConfigField("boolean", "AUTO_UPDATE_CHECK_DEFAULT", "false")
-            buildConfigField("boolean", "IN_APP_UPDATE_INSTALL_ENABLED", "false")
+    sourceSets {
+        getByName("main") {
+            java.srcDir("src/github/kotlin")
+            res.srcDir("src/github/res")
         }
     }
 
     signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (releaseSigningInputs != null) {
             create("release") {
                 storeFile = file(releaseSigningInputs.keystoreFile)
@@ -132,8 +117,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
             isDebuggable = true
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
         release {
             isMinifyEnabled = false
@@ -163,6 +148,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        compose = true
         // BuildConfig is opt-in on AGP 8+; UpdateRepository reads
         // BuildConfig.VERSION_NAME to compare the installed app against
         // the latest GitHub release tag, and the distribution flavors'
@@ -195,7 +181,7 @@ android.applicationVariants.configureEach {
     // gets a `-fdroid` suffix so a local `assembleRelease` (which now builds
     // both flavors) never yields two identically named APKs; F-Droid's build
     // server ignores the filename.
-    val flavorSuffix = if (flavorName == "github") "" else "-$flavorName"
+    val flavorSuffix = if (flavorName.isEmpty() || flavorName == "github") "" else "-$flavorName"
 
     outputs.configureEach {
         (this as BaseVariantOutputImpl).outputFileName = "$applicationId-$versionName$flavorSuffix.apk"
@@ -203,7 +189,9 @@ android.applicationVariants.configureEach {
 }
 
 kotlin {
-    jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 dependencies {
@@ -239,6 +227,28 @@ dependencies {
     // GitHub Releases and posts an "update available" notification. WorkManager
     // persists the schedule across reboots with no user action.
     implementation(libs.androidx.work.runtime.ktx)
+
+    // Firebase Firestore + Auth + Credential Manager Google Sign-In
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.firestore) {
+        exclude(group = "com.google.firebase", module = "protolite-well-known-types")
+    }
+    implementation(libs.firebase.auth)
+    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+
+    // Jetpack Compose
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
 
     // NOTE: the self-ADB Wi-Fi stack (libadb-android + Conscrypt + BouncyCastle)
     // was MOVED OUT of :app into :radio-helper. The radios are toggled by the

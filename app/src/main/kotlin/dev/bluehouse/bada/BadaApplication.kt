@@ -48,54 +48,40 @@ class BadaApplication : Application() {
         // Must match where BugReportCollector reads the log back from
         // (getExternalFilesDir(null)); a filesDir fallback would write logs
         // the collector never picks up.
-        getExternalFilesDir(null)?.let { DiagnosticLog.configureFileSink(it) }
+        runCatching {
+            getExternalFilesDir(null)?.let { DiagnosticLog.configureFileSink(it) }
+        }
 
-        applyAutoUpdateCheckPolicy(this)
+        runCatching {
+            applyAutoUpdateCheckPolicy(this)
+        }
     }
 
     companion object {
         /** How often the automatic update check runs, in hours. */
         private const val UPDATE_CHECK_INTERVAL_HOURS = 6L
 
-        /**
-         * Reconcile the 6-hourly automatic GitHub update check
-         * ([UpdateCheckWorker]) with the user's Settings toggle
-         * ([UpdatePreferences.autoCheckEnabled]).
-         *
-         * Enabled → enqueue a UNIQUE PeriodicWork so re-running onCreate
-         * (every process start) never stacks duplicate jobs, with
-         * `ExistingPeriodicWorkPolicy.UPDATE` so a future interval/constraint
-         * change is picked up without losing the persisted schedule. The
-         * CONNECTED network constraint means a run only fires when there is
-         * connectivity to reach GitHub. WorkManager persists the schedule
-         * across reboots, so the poll self-restarts on boot with no user
-         * action.
-         *
-         * Disabled → cancel the unique work so the poll fully stops (the
-         * worker's own preference check is only a belt-and-braces fallback).
-         *
-         * Called from [onCreate] and from the Settings toggle
-         * ([dev.bluehouse.bada.ui.SettingsFragment]) whenever it flips.
-         */
         fun applyAutoUpdateCheckPolicy(context: Context) {
-            val workManager = WorkManager.getInstance(context.applicationContext)
-            if (!UpdatePreferences.from(context).autoCheckEnabled()) {
-                workManager.cancelUniqueWork(UpdateCheckWorker.UNIQUE_WORK_NAME)
-                return
+            runCatching {
+                val workManager = WorkManager.getInstance(context.applicationContext)
+                if (!UpdatePreferences.from(context).autoCheckEnabled()) {
+                    workManager.cancelUniqueWork(UpdateCheckWorker.UNIQUE_WORK_NAME)
+                    return
+                }
+                val request =
+                    PeriodicWorkRequestBuilder<UpdateCheckWorker>(UPDATE_CHECK_INTERVAL_HOURS, TimeUnit.HOURS)
+                        .setConstraints(
+                            Constraints
+                                .Builder()
+                                .setRequiredNetworkType(NetworkType.CONNECTED)
+                                .build(),
+                        ).build()
+                workManager.enqueueUniquePeriodicWork(
+                    UpdateCheckWorker.UNIQUE_WORK_NAME,
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    request,
+                )
             }
-            val request =
-                PeriodicWorkRequestBuilder<UpdateCheckWorker>(UPDATE_CHECK_INTERVAL_HOURS, TimeUnit.HOURS)
-                    .setConstraints(
-                        Constraints
-                            .Builder()
-                            .setRequiredNetworkType(NetworkType.CONNECTED)
-                            .build(),
-                    ).build()
-            workManager.enqueueUniquePeriodicWork(
-                UpdateCheckWorker.UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                request,
-            )
         }
     }
 }

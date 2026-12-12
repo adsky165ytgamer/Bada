@@ -34,6 +34,7 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.card.MaterialCardView
 import dev.bluehouse.bada.BadaApplication
 import dev.bluehouse.bada.MainActivity
+import dev.bluehouse.bada.NearbyQuickShareActivity
 import dev.bluehouse.bada.R
 import dev.bluehouse.bada.UserFacingFeatures
 import dev.bluehouse.bada.battery.BatteryOptimizationOemHelper
@@ -246,7 +247,7 @@ internal class SettingsFragment : Fragment(R.layout.fragment_settings) {
             if (theme == prefs.theme()) return
             prefs.setTheme(theme)
             val host = requireActivity()
-            if (host is MainActivity) host.restartForThemeChange(themePickerOffset(view)) else host.recreate()
+            if (host is NearbyQuickShareActivity) host.restartForThemeChange(themePickerOffset(view)) else host.recreate()
         }
         AppTheme.entries.forEach { theme ->
             val option = inflater.inflate(optionLayout, group, false)
@@ -290,7 +291,7 @@ internal class SettingsFragment : Fragment(R.layout.fragment_settings) {
             if (checked == prefs.wallpaperColors()) return@setOnCheckedChangeListener
             prefs.setWallpaperColors(checked)
             val host = requireActivity()
-            if (host is MainActivity) host.restartForThemeChange(themePickerOffset(view)) else host.recreate()
+            if (host is NearbyQuickShareActivity) host.restartForThemeChange(themePickerOffset(view)) else host.recreate()
         }
     }
 
@@ -307,7 +308,7 @@ internal class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     private fun restoreThemePickerOffset(root: View) {
-        val offset = (activity as? MainActivity)?.consumeThemePickerOffset()
+        val offset = (activity as? NearbyQuickShareActivity)?.consumeThemePickerOffset()
         val scroll = root as? ScrollView
         val group = root.findViewById<View>(R.id.settings_theme_group)
         if (offset == null || scroll == null || group == null) return
