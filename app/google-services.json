@@ -1,0 +1,84 @@
+{
+  "project_info": {
+    "project_number": "277335726697",
+    "project_id": "gen-lang-client-0410555856",
+    "storage_bucket": "gen-lang-client-0410555856.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:277335726697:android:caa24e3f2f544709c860f8",
+        "android_client_info": {
+          "package_name": "com.healthindia360.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "277335726697-8s7locss2j322ngsqpq5rimfggoqgfe0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.healthindia360.app",
+            "certificate_hash": "3bc8dc9f2ec6d173512318f0cbc12c12e29dbb27"
+          }
+        },
+        {
+          "client_id": "277335726697-ou1rep5c734ofgg2m3g659pc02fn1mt8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDayAJ4ctA9xGXEhTAARgK9HLBnmwUVpEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "277335726697-ou1rep5c734ofgg2m3g659pc02fn1mt8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:277335726697:android:e8ff1e1a3950e9c4c860f8",
+        "android_client_info": {
+          "package_name": "dev.bluehouse.bada"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "277335726697-q04o75l316cag0g8neou9pr3937oqjmu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "dev.bluehouse.bada",
+            "certificate_hash": "5aa9ce9c305c5ca501a253496de4776236293182"
+          }
+        },
+        {
+          "client_id": "277335726697-ou1rep5c734ofgg2m3g659pc02fn1mt8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDayAJ4ctA9xGXEhTAARgK9HLBnmwUVpEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "277335726697-ou1rep5c734ofgg2m3g659pc02fn1mt8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
