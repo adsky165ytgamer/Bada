@@ -122,8 +122,7 @@ fun HyperShareRoot(
                             viewModelFactory {
                                 initializer {
                                     val app = checkNotNull(this[APPLICATION_KEY]) as Application
-                                    val dbId = app.getString(R.string.firestore_database_id)
-                                    val db = FirebaseFirestore.getInstance(dbId)
+                                    val db = firestoreForAuthenticatedSession(app)
                                     val repo = ShareMetadataRepository(db)
                                     val identity = DeviceIdentityProvider(app)
                                     val verifier = CloudflareEdgeVerifier()
@@ -154,6 +153,13 @@ fun HyperShareRoot(
         }
     }
 }
+
+private fun firestoreForAuthenticatedSession(app: Application): FirebaseFirestore =
+    runCatching {
+        FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+    }.getOrElse {
+        FirebaseFirestore.getInstance()
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

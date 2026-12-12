@@ -70,7 +70,8 @@ enum class GoogleSignInMethod(val label: String) {
 object AuthSessionManager {
     private const val TAG = "HyperShareAuth"
     private const val AUTO_SIGN_IN_TIMEOUT_MS = 3_500L
-    const val REGISTERED_DEBUG_SHA1 = "5A:A9:CE:9C:30:5C:5C:A5:01:A2:53:49:6D:E4:77:62:36:29:31:82"
+    const val REGISTERED_DEBUG_SHA1 = "36:2D:C0:D5:32:83:A4:41:B1:98:B8:F0:E3:03:AC:0D:9C:4E:9D:BE"
+    const val REGISTERED_DEBUG_SHA256 = "2A:77:F2:75:AC:12:F5:30:1D:00:F3:96:5B:E5:B8:8E:40:E1:47:4E:B5:8A:58:E4:87:93:26:CB:A8:B8:44:B5"
     const val FIREBASE_ANDROID_APP_SETTINGS_URL =
         "https://console.firebase.google.com/project/gen-lang-client-0410555856/settings/general/android:dev.bluehouse.bada"
 
@@ -106,7 +107,9 @@ object AuthSessionManager {
             packageName = packageName,
             sha1 = sha1,
             sha256 = sha256,
-            matchesRegisteredDebugCert = sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true),
+            matchesRegisteredDebugCert =
+                sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true) &&
+                    sha256.equals(REGISTERED_DEBUG_SHA256, ignoreCase = true),
         )
     }
 
