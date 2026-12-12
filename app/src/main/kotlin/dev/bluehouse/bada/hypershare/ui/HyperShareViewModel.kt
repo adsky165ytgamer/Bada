@@ -97,6 +97,12 @@ class HyperShareViewModel(
     private val _nameCardSummary = MutableStateFlow(OptionalContactPicker.loadMyNameCardSummary(appContext))
     val nameCardSummary: StateFlow<String?> = _nameCardSummary.asStateFlow()
 
+    private val _isRefreshingSession = MutableStateFlow(false)
+    val isRefreshingSession: StateFlow<Boolean> = _isRefreshingSession.asStateFlow()
+
+    private val _sessionFeedback = MutableStateFlow<String?>(null)
+    val sessionFeedback: StateFlow<String?> = _sessionFeedback.asStateFlow()
+
     private val _receiveState = MutableStateFlow<ReceiveUiState>(ReceiveUiState.Idle)
     val receiveState: StateFlow<ReceiveUiState> = _receiveState.asStateFlow()
 
@@ -151,6 +157,34 @@ class HyperShareViewModel(
             _edgeVerification.value = result
             repository.upsertUserSession(currentUserId, name, result)
         }
+    }
+
+    fun refreshAuthAndEdgeSession() {
+        if (_isRefreshingSession.value) return
+        viewModelScope.launch {
+            val user = Firebase.auth.currentUser ?: return@launch
+            if (user.uid != currentUserId) return@launch
+            _isRefreshingSession.value = true
+            val tokenRefresh =
+                dev.bluehouse.bada.hypershare.auth.AuthSessionManager.refreshUserProfileAndToken(user)
+            val name = _deviceName.value
+            val edgeResult = edgeVerifier.verifySession(user, name)
+            _edgeVerification.value = edgeResult
+            val dbSync = repository.upsertUserSession(currentUserId, name, edgeResult)
+            _sessionFeedback.value =
+                when {
+                    tokenRefresh.isFailure ->
+                        "Token refresh warning: ${tokenRefresh.exceptionOrNull()?.localizedMessage}"
+                    dbSync.isFailure ->
+                        "Firestore session sync warning: ${dbSync.exceptionOrNull()?.localizedMessage}"
+                    else -> "Google session and Firestore profile refreshed"
+                }
+            _isRefreshingSession.value = false
+        }
+    }
+
+    fun clearSessionFeedback() {
+        _sessionFeedback.value = null
     }
 
     fun refreshNameCardSummary() {

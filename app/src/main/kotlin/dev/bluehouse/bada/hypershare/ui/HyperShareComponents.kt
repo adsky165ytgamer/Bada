@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -73,6 +74,46 @@ import dev.bluehouse.bada.hypershare.transfer.TransferProgress
 import java.text.DateFormat
 
 @Composable
+fun RenameDeviceDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var draft by remember(currentName) { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Text(
+                text = "Device identity",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = { Text("Device name shown in shares") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(draft) },
+                shape = CircleShape,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
 fun DeviceIdentityBanner(
     deviceName: String,
     edgeResult: EdgeVerificationResult,
@@ -82,7 +123,7 @@ fun DeviceIdentityBanner(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
@@ -91,8 +132,8 @@ fun DeviceIdentityBanner(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                modifier = Modifier.size(42.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -107,7 +148,6 @@ fun DeviceIdentityBanner(
                 Text(
                     text = deviceName,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -143,31 +183,12 @@ fun DeviceIdentityBanner(
     }
 
     if (showRenameDialog) {
-        var draft by remember(deviceName) { mutableStateOf(deviceName) }
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            title = { Text("Device identity") },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text("Device name in shares") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRenameDevice(draft)
-                        showRenameDialog = false
-                    },
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+        RenameDeviceDialog(
+            currentName = deviceName,
+            onDismiss = { showRenameDialog = false },
+            onConfirm = { updated ->
+                onRenameDevice(updated)
+                showRenameDialog = false
             },
         )
     }
@@ -181,11 +202,11 @@ fun TransferProgressCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -197,7 +218,6 @@ fun TransferProgressCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                     Text(
@@ -220,11 +240,11 @@ fun TransferProgressCard(
             }
             LinearProgressIndicator(
                 progress = { progress.fraction },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
             )
             Text(
                 text = "${formatBytes(progress.bytesTransferred)} / ${formatBytes(progress.totalBytes)}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
@@ -250,7 +270,7 @@ fun ShareLinkQrCard(
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("active_share_card"),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
@@ -264,7 +284,7 @@ fun ShareLinkQrCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
@@ -276,13 +296,12 @@ fun ShareLinkQrCard(
                         Text(
                             text = record.fileName.ifBlank { record.payloadType },
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Code ${record.shareId} • ${formatBytes(record.totalBytes)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -297,7 +316,7 @@ fun ShareLinkQrCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(Color.White)
                             .padding(16.dp),
                     contentAlignment = Alignment.Center,
@@ -311,14 +330,13 @@ fun ShareLinkQrCard(
             }
 
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = record.shareUrl,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                     modifier = Modifier.padding(12.dp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -334,7 +352,8 @@ fun ShareLinkQrCard(
                         ShareClipboardHelper.copyToClipboard(context, "HyperShare Link", record.shareUrl)
                         Toast.makeText(context, "Share link copied", Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.weight(1f).testTag("copy_share_link_button"),
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("copy_share_link_button"),
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -349,7 +368,8 @@ fun ShareLinkQrCard(
                             recipientHint = selectedContact?.displayName,
                         )
                     },
-                    modifier = Modifier.weight(1f).testTag("system_share_link_button"),
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("system_share_link_button"),
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -363,6 +383,7 @@ fun ShareLinkQrCard(
             ) {
                 AssistChip(
                     onClick = onPickContact,
+                    shape = CircleShape,
                     leadingIcon = {
                         Icon(Icons.Rounded.ContactPhone, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
@@ -380,6 +401,7 @@ fun ShareLinkQrCard(
                                 title = record.fileName.ifBlank { record.payloadType },
                             )
                         },
+                        shape = CircleShape,
                         leadingIcon = {
                             Icon(Icons.Rounded.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
@@ -389,12 +411,14 @@ fun ShareLinkQrCard(
                 if (selectedContact != null) {
                     AssistChip(
                         onClick = onClearContact,
+                        shape = CircleShape,
                         leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("Clear") },
                     )
                 }
                 AssistChip(
                     onClick = onOpenNameCard,
+                    shape = CircleShape,
                     label = { Text("My Name Card") },
                 )
             }
@@ -413,7 +437,7 @@ fun VerifiedReceiveCard(
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("verified_receive_card"),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
@@ -421,15 +445,14 @@ fun VerifiedReceiveCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Verified & Available",
-                style = MaterialTheme.typography.labelLarge,
+                text = "VERIFIED & AVAILABLE",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = record.fileName.ifBlank { type.name },
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "From ${record.deviceName} • ${record.mimeType} • ${formatBytes(record.totalBytes)}",
@@ -448,7 +471,7 @@ fun VerifiedReceiveCard(
             if (type == SharePayloadType.TEXT || type == SharePayloadType.LINK) {
                 val content = record.textPayload.orEmpty()
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -467,7 +490,8 @@ fun VerifiedReceiveCard(
                             ShareClipboardHelper.copyToClipboard(context, "HyperShare Content", content)
                             Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -480,7 +504,8 @@ fun VerifiedReceiveCard(
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(content)))
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f).height(48.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -491,7 +516,7 @@ fun VerifiedReceiveCard(
             } else {
                 Text(
                     text = "${record.totalChunks} chunks (${formatBytes(record.chunkSize)} each)",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 state.downloadError?.let { err ->
@@ -504,7 +529,7 @@ fun VerifiedReceiveCard(
                 val outcome = state.downloadOutcome
                 if (outcome != null) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -518,6 +543,7 @@ fun VerifiedReceiveCard(
                 } else {
                     Button(
                         onClick = onDownloadFile,
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("download_chunks_button"),
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(20.dp))
