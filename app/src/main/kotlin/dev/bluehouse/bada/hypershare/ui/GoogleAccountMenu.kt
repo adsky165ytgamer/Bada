@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseUser
 import dev.bluehouse.bada.R
+import dev.bluehouse.bada.hypershare.auth.AuthSessionManager
 import dev.bluehouse.bada.hypershare.auth.EdgeVerificationResult
 
 @Composable
@@ -278,6 +279,7 @@ fun GoogleAccountManagementSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dbId = remember(context) { context.getString(R.string.firestore_database_id) }
     val projectId = remember(context) { context.getString(R.string.project_id) }
+    val signingInfo = remember(context) { AuthSessionManager.readAppSigningInfo(context) }
     val providers =
         remember(user) {
             user.providerData
@@ -404,12 +406,12 @@ fun GoogleAccountManagementSheet(
                         headlineContent = { Text("Project $projectId") },
                         supportingContent = {
                             Text(
-                                text = "Firestore DB: $dbId",
+                                text = "Firestore DB: $dbId\nAPK SHA-1: ${signingInfo.sha1?.take(20) ?: "unknown"}…",
                                 style =
                                     MaterialTheme.typography.bodySmall.copy(
                                         fontFamily = JetBrainsMonoFontFamily,
                                     ),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.MutableContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -17,6 +19,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
@@ -32,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.security.MessageDigest
 
 internal tailrec fun Context?.findActivity(): Activity? =
     when (this) {
@@ -50,6 +54,13 @@ internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> =
         awaitClose { removeAuthStateListener(listener) }
     }
 
+data class AppSigningInfo(
+    val packageName: String,
+    val sha1: String?,
+    val sha256: String?,
+    val matchesRegisteredDebugCert: Boolean,
+)
+
 enum class GoogleSignInMethod(val label: String) {
     FIREBASE_OAUTH("Google Web OAuth"),
     CREDENTIAL_ONE_TAP("Credential One-Tap"),
@@ -59,6 +70,53 @@ enum class GoogleSignInMethod(val label: String) {
 object AuthSessionManager {
     private const val TAG = "HyperShareAuth"
     private const val AUTO_SIGN_IN_TIMEOUT_MS = 3_500L
+    const val REGISTERED_DEBUG_SHA1 = "5A:A9:CE:9C:30:5C:5C:A5:01:A2:53:49:6D:E4:77:62:36:29:31:82"
+    const val FIREBASE_ANDROID_APP_SETTINGS_URL =
+        "https://console.firebase.google.com/project/gen-lang-client-0410555856/settings/general/android:dev.bluehouse.bada"
+
+    @Suppress("DEPRECATION")
+    fun readAppSigningInfo(context: Context): AppSigningInfo {
+        val packageName = context.packageName
+        val signatureBytes =
+            runCatching {
+                val pm = context.packageManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val info =
+                        pm.getPackageInfo(
+                            packageName,
+                            PackageManager.GET_SIGNING_CERTIFICATES,
+                        )
+                    val signingInfo = info.signingInfo
+                    val certs =
+                        if (signingInfo?.hasMultipleSigners() == true) {
+                            signingInfo.apkContentsSigners
+                        } else {
+                            signingInfo?.signingCertificateHistory
+                        }
+                    certs?.firstOrNull()?.toByteArray()
+                } else {
+                    val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                    info.signatures?.firstOrNull()?.toByteArray()
+                }
+            }.getOrNull()
+
+        val sha1 = signatureBytes?.let { digestHex(it, "SHA-1") }
+        val sha256 = signatureBytes?.let { digestHex(it, "SHA-256") }
+        return AppSigningInfo(
+            packageName = packageName,
+            sha1 = sha1,
+            sha256 = sha256,
+            matchesRegisteredDebugCert = sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true),
+        )
+    }
+
+    private fun digestHex(
+        bytes: ByteArray,
+        algorithm: String,
+    ): String {
+        val digest = MessageDigest.getInstance(algorithm).digest(bytes)
+        return digest.joinToString(":") { b -> "%02X".format(b) }
+    }
 
     /**
      * Checks both an active FirebaseAuth session and any pending OAuthProvider redirect result
@@ -180,6 +238,20 @@ object AuthSessionManager {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: FirebaseAuthException) {
+                Log.e(TAG, "Google OAuth sign-in failed (${e.errorCode})", e)
+                if (e.errorCode == "ERROR_INVALID_CERT_HASH") {
+                    val signingInfo = readAppSigningInfo(context)
+                    onAuthError(
+                        "Firebase rejected this APK's signing certificate (SHA-1: ${signingInfo.sha1 ?: "unknown"}). " +
+                            "Add this SHA-1 & SHA-256 to Android app ${signingInfo.packageName} in Firebase Console below.",
+                    )
+                } else {
+                    onAuthError(
+                        e.localizedMessage
+                            ?: "Google OAuth failed (${e.errorCode}).",
+                    )
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Google OAuth sign-in failed", e)
                 onAuthError(
@@ -234,8 +306,16 @@ object AuthSessionManager {
                 }
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+                val reauthHint =
+                    if (e.message?.contains("16") == true || e.message?.contains("reauth", ignoreCase = true) == true) {
+                        val sha1 = readAppSigningInfo(context).sha1
+                        " Play Services blocked token issuance ([16] Account reauth failed) — " +
+                            "verify APK SHA-1 (${sha1 ?: "unknown"}) is added in Firebase Console."
+                    } else {
+                        " Try Google Web OAuth instead."
+                    }
                 onAuthCancelled(
-                    "Credential sheet returned cancelled (${e.message ?: "no token"}). Try Google Web OAuth instead.",
+                    "Credential sheet returned cancelled (${e.message ?: "no token"}).$reauthHint",
                 )
             } catch (e: NoCredentialException) {
                 Log.w(TAG, "No matching Credential Manager account found: ${e.message}", e)
@@ -300,8 +380,15 @@ object AuthSessionManager {
                 }
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google One-Tap cancelled: ${e.message}", e)
+                val reauthHint =
+                    if (e.message?.contains("16") == true || e.message?.contains("reauth", ignoreCase = true) == true) {
+                        val sha1 = readAppSigningInfo(context).sha1
+                        " Verify APK SHA-1 (${sha1 ?: "unknown"}) is registered in Firebase Console."
+                    } else {
+                        " Try Google Web OAuth."
+                    }
                 onAuthCancelled(
-                    "One-Tap sheet was cancelled (${e.message ?: "no credential"}). Try Google Web OAuth.",
+                    "One-Tap sheet was cancelled (${e.message ?: "no credential"}).$reauthHint",
                 )
             } catch (e: NoCredentialException) {
                 Log.w(TAG, "Google One-Tap found no credentials: ${e.message}", e)

@@ -1,5 +1,11 @@
 package dev.bluehouse.bada.hypershare.auth
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -28,9 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -48,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,9 +72,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import dev.bluehouse.bada.hypershare.ui.JetBrainsMonoFontFamily
 
 @Composable
 fun AuthScreen(
@@ -76,6 +85,7 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val signingInfo = remember(context) { AuthSessionManager.readAppSigningInfo(context) }
 
     var activeMethod by remember { mutableStateOf<GoogleSignInMethod?>(null) }
     var isAttemptingAutoSignIn by remember { mutableStateOf(true) }
@@ -215,50 +225,141 @@ fun AuthScreen(
                 }
             }
 
+            val showSigningDiagnostics =
+                !signingInfo.matchesRegisteredDebugCert || feedbackMessage != null
             AnimatedVisibility(
-                visible = feedbackMessage != null,
+                visible = feedbackMessage != null || !signingInfo.matchesRegisteredDebugCert,
                 enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                feedbackMessage?.let { msg ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor =
-                                    if (isErrorFeedback) {
-                                        MaterialTheme.colorScheme.errorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.tertiaryContainer
-                                    },
-                            ),
+                val bannerError = isErrorFeedback || !signingInfo.matchesRegisteredDebugCert
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor =
+                                if (bannerError) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                },
+                        ),
+                ) {
+                    val contentColor =
+                        if (bannerError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        }
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
                                 contentDescription = "Sign-in status",
-                                tint =
-                                    if (isErrorFeedback) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    },
+                                tint = contentColor,
                             )
                             Text(
-                                text = msg,
+                                text =
+                                    feedbackMessage
+                                        ?: "This APK's signing certificate differs from the debug keystore registered on Firebase.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color =
-                                    if (isErrorFeedback) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    },
+                                color = contentColor,
                             )
+                        }
+                        if (showSigningDiagnostics && signingInfo.sha1 != null) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "Installed APK signing (${signingInfo.packageName})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "SHA-1: ${signingInfo.sha1}",
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                            ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    signingInfo.sha256?.let { sha256 ->
+                                        Text(
+                                            text = "SHA-256: $sha256",
+                                            style =
+                                                MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                val clipboard =
+                                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                clipboard.setPrimaryClip(
+                                                    ClipData.newPlainText("App SHA-1", signingInfo.sha1),
+                                                )
+                                                Toast.makeText(context, "SHA-1 copied", Toast.LENGTH_SHORT).show()
+                                            },
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Copy SHA-1")
+                                        }
+                                        signingInfo.sha256?.let { sha256 ->
+                                            TextButton(
+                                                onClick = {
+                                                    val clipboard =
+                                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("App SHA-256", sha256),
+                                                    )
+                                                    Toast.makeText(context, "SHA-256 copied", Toast.LENGTH_SHORT).show()
+                                                },
+                                            ) {
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Copy SHA-256")
+                                            }
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Intent.ACTION_VIEW,
+                                                        Uri.parse(AuthSessionManager.FIREBASE_ANDROID_APP_SETTINGS_URL),
+                                                    ),
+                                                )
+                                            }.onFailure {
+                                                Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Open Firebase Project Settings")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -350,110 +451,107 @@ fun AuthScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    // Required Credential Manager GetSignInWithGoogleOption button (full width, no clipping)
+                    FilledTonalButton(
+                        onClick = {
+                            feedbackMessage = null
+                            isErrorFeedback = false
+                            activeMethod = GoogleSignInMethod.CREDENTIAL_SIGN_IN_BUTTON
+                            AuthSessionManager.onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    activeMethod = null
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    activeMethod = null
+                                    isErrorFeedback = true
+                                    feedbackMessage = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = { diagnostic ->
+                                    activeMethod = null
+                                    isErrorFeedback = false
+                                    feedbackMessage = diagnostic
+                                },
+                            )
+                        },
+                        enabled = !isBusy,
+                        shape = CircleShape,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("google_sign_in_button"),
                     ) {
-                        // Required Credential Manager GetSignInWithGoogleOption button
-                        FilledTonalButton(
-                            onClick = {
-                                feedbackMessage = null
-                                isErrorFeedback = false
-                                activeMethod = GoogleSignInMethod.CREDENTIAL_SIGN_IN_BUTTON
-                                AuthSessionManager.onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        activeMethod = null
-                                        onAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        activeMethod = null
-                                        isErrorFeedback = true
-                                        feedbackMessage = msg
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { diagnostic ->
-                                        activeMethod = null
-                                        isErrorFeedback = false
-                                        feedbackMessage = diagnostic
-                                    },
-                                )
-                            },
-                            enabled = !isBusy,
-                            shape = CircleShape,
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .testTag("google_sign_in_button"),
-                        ) {
-                            if (activeMethod == GoogleSignInMethod.CREDENTIAL_SIGN_IN_BUTTON) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Text(
-                                    text = "Sign in with Google",
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
+                        if (activeMethod == GoogleSignInMethod.CREDENTIAL_SIGN_IN_BUTTON) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Waiting for Google…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Sign in with Google",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
                         }
+                    }
 
-                        // Credential Manager One-Tap Account Sheet (GetGoogleIdOption)
-                        OutlinedButton(
-                            onClick = {
-                                feedbackMessage = null
-                                isErrorFeedback = false
-                                activeMethod = GoogleSignInMethod.CREDENTIAL_ONE_TAP
-                                AuthSessionManager.signInWithGoogleOneTapSheet(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        activeMethod = null
-                                        onAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        activeMethod = null
-                                        isErrorFeedback = true
-                                        feedbackMessage = msg
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { diagnostic ->
-                                        activeMethod = null
-                                        isErrorFeedback = false
-                                        feedbackMessage = diagnostic
-                                    },
-                                )
-                            },
-                            enabled = !isBusy,
-                            shape = CircleShape,
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .testTag("google_one_tap_button"),
-                        ) {
-                            if (activeMethod == GoogleSignInMethod.CREDENTIAL_ONE_TAP) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.AccountCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "One-Tap Sheet",
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
+                    // Credential Manager One-Tap Account Sheet (GetGoogleIdOption)
+                    OutlinedButton(
+                        onClick = {
+                            feedbackMessage = null
+                            isErrorFeedback = false
+                            activeMethod = GoogleSignInMethod.CREDENTIAL_ONE_TAP
+                            AuthSessionManager.signInWithGoogleOneTapSheet(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    activeMethod = null
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    activeMethod = null
+                                    isErrorFeedback = true
+                                    feedbackMessage = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = { diagnostic ->
+                                    activeMethod = null
+                                    isErrorFeedback = false
+                                    feedbackMessage = diagnostic
+                                },
+                            )
+                        },
+                        enabled = !isBusy,
+                        shape = CircleShape,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("google_one_tap_button"),
+                    ) {
+                        if (activeMethod == GoogleSignInMethod.CREDENTIAL_ONE_TAP) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Opening One-Tap…")
+                        } else {
+                            Text(
+                                text = "Google One-Tap Account Sheet",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                         }
                     }
                 }
