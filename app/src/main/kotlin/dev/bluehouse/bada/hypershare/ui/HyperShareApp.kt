@@ -93,9 +93,15 @@ fun HyperShareRoot(
 ) {
     val context = LocalContext.current
     val identityProvider = remember(context) { DeviceIdentityProvider(context) }
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseReady = remember(context) { AuthSessionManager.ensureFirebaseInitialized(context) }
+    var currentUser by remember {
+        mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) {
+            return@DisposableEffect onDispose { }
+        }
         val listener =
             FirebaseAuth.AuthStateListener { auth ->
                 currentUser = auth.currentUser
@@ -121,7 +127,9 @@ fun HyperShareRoot(
                         factory =
                             viewModelFactory {
                                 initializer {
-                                    val app = checkNotNull(this[APPLICATION_KEY]) as Application
+                                    val app =
+                                        (this[APPLICATION_KEY] as? Application)
+                                            ?: (context.applicationContext as Application)
                                     val db = firestoreForAuthenticatedSession(app)
                                     val repo = ShareMetadataRepository(db)
                                     val identity = DeviceIdentityProvider(app)
@@ -155,11 +163,7 @@ fun HyperShareRoot(
 }
 
 private fun firestoreForAuthenticatedSession(app: Application): FirebaseFirestore =
-    runCatching {
-        FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-    }.getOrElse {
-        FirebaseFirestore.getInstance()
-    }
+    FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

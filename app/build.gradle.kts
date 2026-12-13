@@ -194,6 +194,35 @@ kotlin {
     }
 }
 
+val protoliteWkt: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val stripProtoliteWellKnownTypes by tasks.registering(Jar::class) {
+    archiveBaseName.set("protolite-well-known-types-stripped")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/stripped-libs"))
+    from(
+        protoliteWkt.incoming
+            .artifactView {
+                componentFilter { id ->
+                    id is org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+                        id.group == "com.google.firebase" &&
+                        id.module == "protolite-well-known-types"
+                }
+            }.files
+            .elements
+            .map { files ->
+                val aarFile = files.single().asFile
+                zipTree(zipTree(aarFile).matching { include("classes.jar") }.singleFile)
+            },
+    )
+    exclude(
+        "com/google/protobuf/DescriptorProtos*.class",
+        "google/protobuf/descriptor.proto",
+    )
+}
+
 dependencies {
     implementation(project(":core-protocol"))
     implementation(project(":service-android"))
@@ -228,11 +257,18 @@ dependencies {
     // persists the schedule across reboots with no user action.
     implementation(libs.androidx.work.runtime.ktx)
 
-    // Firebase Firestore + Auth + Credential Manager Google Sign-In
+    // Firebase Firestore + Auth + Credential Manager Google Sign-In.
+    // protolite-well-known-types:18.0.1 bundles protobuf 3.x DescriptorProtos which collides
+    // with :core-protocol's protobuf-javalite:4.28.3, so we strip only DescriptorProtos while
+    // keeping com.google.type.* (e.g., LatLng) and other proto types required by Firestore.
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore) {
         exclude(group = "com.google.firebase", module = "protolite-well-known-types")
     }
+    protoliteWkt("com.google.firebase:protolite-well-known-types:18.0.1") {
+        isTransitive = false
+    }
+    implementation(files(stripProtoliteWellKnownTypes))
     implementation(libs.firebase.auth)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.credentials)

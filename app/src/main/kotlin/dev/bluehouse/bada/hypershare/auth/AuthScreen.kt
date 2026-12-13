@@ -312,8 +312,8 @@ fun AuthScreen(
                                         TextButton(
                                             onClick = {
                                                 val clipboard =
-                                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                clipboard.setPrimaryClip(
+                                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                clipboard?.setPrimaryClip(
                                                     ClipData.newPlainText("App SHA-1", signingInfo.sha1),
                                                 )
                                                 Toast.makeText(context, "SHA-1 copied", Toast.LENGTH_SHORT).show()
@@ -327,8 +327,8 @@ fun AuthScreen(
                                             TextButton(
                                                 onClick = {
                                                     val clipboard =
-                                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    clipboard.setPrimaryClip(
+                                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    clipboard?.setPrimaryClip(
                                                         ClipData.newPlainText("App SHA-256", sha256),
                                                     )
                                                     Toast.makeText(context, "SHA-256 copied", Toast.LENGTH_SHORT).show()

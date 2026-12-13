@@ -3,7 +3,6 @@ package dev.bluehouse.bada.hypershare.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -18,6 +17,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
@@ -72,8 +72,20 @@ object AuthSessionManager {
     private const val AUTO_SIGN_IN_TIMEOUT_MS = 3_500L
     const val REGISTERED_DEBUG_SHA1 = "36:2D:C0:D5:32:83:A4:41:B1:98:B8:F0:E3:03:AC:0D:9C:4E:9D:BE"
     const val REGISTERED_DEBUG_SHA256 = "2A:77:F2:75:AC:12:F5:30:1D:00:F3:96:5B:E5:B8:8E:40:E1:47:4E:B5:8A:58:E4:87:93:26:CB:A8:B8:44:B5"
+    private const val REPO_DEBUG_SHA1 = "5A:A9:CE:9C:30:5C:5C:A5:01:A2:53:49:6D:E4:77:62:36:29:31:82"
+    private const val REPO_DEBUG_SHA256 = "DC:C3:7E:1A:B9:EE:55:51:9B:95:A7:18:EE:3D:BB:CA:71:21:AB:F2:A3:97:79:FC:B0:DF:74:6A:FE:F9:1C:D8"
     const val FIREBASE_ANDROID_APP_SETTINGS_URL =
         "https://console.firebase.google.com/project/gen-lang-client-0410555856/settings/general/android:dev.bluehouse.bada"
+
+    fun ensureFirebaseInitialized(context: Context): Boolean =
+        runCatching {
+            val appContext = context.applicationContext ?: context
+            if (FirebaseApp.getApps(appContext).isEmpty()) {
+                FirebaseApp.initializeApp(appContext) != null
+            } else {
+                true
+            }
+        }.getOrDefault(false)
 
     @Suppress("DEPRECATION")
     fun readAppSigningInfo(context: Context): AppSigningInfo {
@@ -103,13 +115,17 @@ object AuthSessionManager {
 
         val sha1 = signatureBytes?.let { digestHex(it, "SHA-1") }
         val sha256 = signatureBytes?.let { digestHex(it, "SHA-256") }
+        val matchesPrimary =
+            sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true) &&
+                sha256.equals(REGISTERED_DEBUG_SHA256, ignoreCase = true)
+        val matchesRepoKeystore =
+            sha1.equals(REPO_DEBUG_SHA1, ignoreCase = true) &&
+                sha256.equals(REPO_DEBUG_SHA256, ignoreCase = true)
         return AppSigningInfo(
             packageName = packageName,
             sha1 = sha1,
             sha256 = sha256,
-            matchesRegisteredDebugCert =
-                sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true) &&
-                    sha256.equals(REGISTERED_DEBUG_SHA256, ignoreCase = true),
+            matchesRegisteredDebugCert = matchesPrimary || matchesRepoKeystore,
         )
     }
 
@@ -132,6 +148,10 @@ object AuthSessionManager {
         onUnauthenticated: () -> Unit,
         scope: CoroutineScope,
     ) {
+        if (!ensureFirebaseInitialized(context)) {
+            onUnauthenticated()
+            return
+        }
         if (Firebase.auth.currentUser != null) {
             onAuthSuccess()
             return
@@ -178,10 +198,9 @@ object AuthSessionManager {
                     .build()
 
             try {
-                val mutableContext = MutableContextWrapper(activity)
                 val response =
                     withTimeoutOrNull(AUTO_SIGN_IN_TIMEOUT_MS) {
-                        credentialManager.getCredential(mutableContext, request)
+                        credentialManager.getCredential(activity, request)
                     }
                 val cred = response?.credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -211,6 +230,7 @@ object AuthSessionManager {
         onAuthError: (String) -> Unit,
         scope: CoroutineScope,
     ) {
+        ensureFirebaseInitialized(context)
         val activity =
             context.findActivity() ?: run {
                 onAuthError("Unable to launch Google OAuth without an Activity context")
@@ -267,7 +287,7 @@ object AuthSessionManager {
 
     /**
      * Credential Manager interactive sign-in using GetSignInWithGoogleOption.
-     * Kept compliant with single-option-per-request and MutableContextWrapper.
+     * Kept compliant with single-option-per-request and Activity context requirements.
      */
     fun onGoogleSignInClicked(
         context: Context,
@@ -296,10 +316,10 @@ object AuthSessionManager {
                 .addCredentialOption(signInOption)
                 .build()
 
+        ensureFirebaseInitialized(context)
         scope.launch {
             try {
-                val mutableContext = MutableContextWrapper(activity)
-                val cred = credentialManager.getCredential(mutableContext, request).credential
+                val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                     Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -370,10 +390,10 @@ object AuthSessionManager {
                 .addCredentialOption(googleIdOption)
                 .build()
 
+        ensureFirebaseInitialized(context)
         scope.launch {
             try {
-                val mutableContext = MutableContextWrapper(activity)
-                val cred = credentialManager.getCredential(mutableContext, request).credential
+                val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                     Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()

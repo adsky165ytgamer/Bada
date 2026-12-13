@@ -278,6 +278,14 @@
              Wi-Fi/Bluetooth for a transfer (release + debug ids). -->
         <package android:name="dev.bluehouse.bada.radiohelper" />
         <package android:name="dev.bluehouse.bada.radiohelper.debug" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application

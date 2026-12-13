@@ -12,6 +12,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.google.firebase.FirebaseApp
 import dev.bluehouse.bada.consent.ConsentTrampolineActivity
 import dev.bluehouse.bada.discovery.diagnostics.DiagnosticLog
 import dev.bluehouse.bada.service.receiver.ReceiverForegroundService
@@ -43,6 +44,11 @@ import java.util.concurrent.TimeUnit
 class BadaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        runCatching {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+        }
         ReceiverForegroundService.openAppTarget = MainActivity::class.java
         ReceiverForegroundService.consentTrampolineTarget = ConsentTrampolineActivity::class.java
         // Must match where BugReportCollector reads the log back from
